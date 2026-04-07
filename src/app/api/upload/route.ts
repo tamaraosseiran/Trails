@@ -1,65 +1,42 @@
 import { NextResponse } from 'next/server'
-import { validateApiSecret } from '@/lib/auth'
-import { createClient } from '@supabase/supabase-js'
-import fs from 'fs/promises'
-import path from 'path'
+import { createServerClient } from '@/lib/supabase-server'
 
 export async function POST(request: Request) {
-  if (!validateApiSecret(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const formData = await request.formData()
+  const file = formData.get('file') as File
+  const title = formData.get('title') as string
+  const feature = formData.get('feature') as string
+  const notes = formData.get('notes') as string
+
+  if (!file || !title || !feature) {
+    return NextResponse.json({ error: 'file, title, and feature are required' }, { status: 400 })
   }
 
-  const body = await request.json()
-  const { filePath, title, notes, version_tag, recorded_at } = body
+  const supabase = createServerClient()
 
-  if (!filePath || !title) {
-    return NextResponse.json({ error: 'filePath and title are required' }, { status: 400 })
-  }
+  // Ensure bucket exists
+  await supabase.storage.createBucket('videos', { public: true }).catch(() => {})
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
-
-  let fileBuffer: Buffer
-  try {
-    fileBuffer = await fs.readFile(filePath)
-  } catch {
-    return NextResponse.json({ error: 'Could not read recording file' }, { status: 500 })
-  }
-
-  const fileName = `${Date.now()}_${path.basename(filePath)}`
+  const ext = file.name.split('.').pop() || 'mp4'
+  const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`
+  const bytes = await file.arrayBuffer()
 
   const { data: storageData, error: storageError } = await supabase.storage
-    .from('recordings')
-    .upload(fileName, fileBuffer, { contentType: 'video/mp4', upsert: false })
+    .from('videos')
+    .upload(fileName, bytes, { contentType: file.type || 'video/mp4', upsert: false })
 
   if (storageError) {
     return NextResponse.json({ error: storageError.message }, { status: 500 })
   }
 
-  const { data: { publicUrl } } = supabase.storage
-    .from('recordings')
-    .getPublicUrl(storageData.path)
+  const { data: { publicUrl } } = supabase.storage.from('videos').getPublicUrl(storageData.path)
 
   const { data, error } = await supabase
-    .from('recordings')
-    .insert({
-      title: title.trim(),
-      notes: notes?.trim() || null,
-      version_tag: version_tag?.trim() || null,
-      recorded_at: recorded_at ?? new Date().toISOString(),
-      video_url: publicUrl,
-    })
+    .from('snapshots')
+    .insert({ title: title.trim(), feature: feature.trim(), notes: notes?.trim() || null, video_url: publicUrl })
     .select()
     .single()
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-
-  // Clean up tmp file
-  await fs.unlink(filePath).catch(() => {})
-
-  return NextResponse.json({ recording: data })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ snapshot: data })
 }

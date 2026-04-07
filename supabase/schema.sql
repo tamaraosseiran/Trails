@@ -1,31 +1,35 @@
 -- Enable UUID generation
-create extension if not exists "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- Recordings table
-create table public.recordings (
-  id            uuid primary key default gen_random_uuid(),
-  title         text not null,
-  notes         text,
-  version_tag   text,
-  recorded_at   timestamptz not null default now(),
-  video_url     text not null,
-  thumbnail_url text,
-  duration      numeric,
-  created_at    timestamptz not null default now()
+-- Drop old table if it exists
+DROP TABLE IF EXISTS public.recordings;
+
+-- Snapshots table
+CREATE TABLE IF NOT EXISTS public.snapshots (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title       TEXT NOT NULL,
+  feature     TEXT NOT NULL DEFAULT 'General',
+  notes       TEXT,
+  video_url   TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Public reads only; writes go through service_role key in API routes
-alter table public.recordings enable row level security;
+-- No RLS — writes go through service_role key in API routes
+ALTER TABLE public.snapshots DISABLE ROW LEVEL SECURITY;
 
-create policy "Public read access"
-  on public.recordings for select
-  using (true);
+-- Storage bucket
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('videos', 'videos', true)
+ON CONFLICT (id) DO NOTHING;
 
--- Storage bucket (run in Supabase dashboard or via CLI)
--- insert into storage.buckets (id, name, public)
--- values ('recordings', 'recordings', true)
--- on conflict do nothing;
+-- Storage policies
+DROP POLICY IF EXISTS "Public read videos" ON storage.objects;
+DROP POLICY IF EXISTS "Public upload videos" ON storage.objects;
 
--- create policy "Public video access"
---   on storage.objects for select
---   using (bucket_id = 'recordings');
+CREATE POLICY "Public read videos"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'videos');
+
+CREATE POLICY "Public upload videos"
+  ON storage.objects FOR INSERT
+  WITH CHECK (bucket_id = 'videos');

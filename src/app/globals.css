@@ -2,22 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
-
 :root {
-  --bg: #faf9f7;
-  --fg: #2a2421;
-  --muted: #9e8e7b;
-  --border: #e4ddd2;
-  --accent: #8a7868;
+  --bg: #0c0c0c;
+  --surface: #141414;
+  --surface-raised: #1e1e1e;
+  --border: #2a2a2a;
+  --text: #e8e8e8;
+  --text-muted: #5a5a5a;
+  --accent: #f59e0b;
+  --accent-dim: rgba(245, 158, 11, 0.12);
 }
 
 html, body {
   background-color: var(--bg);
-  color: var(--fg);
-  font-family: 'Inter', system-ui, sans-serif;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
   box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 2px;
 }
